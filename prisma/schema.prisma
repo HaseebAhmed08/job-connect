@@ -1,8 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// JobConnect - Professional Job & Social Network Platform
+// LinkedIn-style Platform Database Schema
 
 generator client {
   provider = "prisma-client-js"
@@ -13,20 +10,226 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// User Model - Professional profiles
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  email       String   @unique
+  password    String
+  name        String
+  headline    String?  // Job title or professional tagline
+  bio         String?  // About section
+  profilePic  String?  // URL to profile image
+  coverPic    String?  // URL to cover image
+  location    String?  // City, Country
+  website     String?  // Portfolio or company website
+  isAdmin     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  posts       Post[]
+  comments    Comment[]
+  likes       Like[]
+  connections Connection[]
+  sentRequests     ConnectionRequest[] @relation("SentRequests")
+  receivedRequests ConnectionRequest[] @relation("ReceivedRequests")
+  sentMessages     Message[]            @relation("SentMessages")
+  receivedMessages Message[]            @relation("ReceivedMessages")
+  jobApplications  JobApplication[]
+  companyFollows   CompanyFollow[]
+  createdJobs      Job[]
+
+  @@index([email])
 }
 
+// Social Post Model
 model Post {
   id        String   @id @default(cuid())
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  authorId  String
+  content   String
+  images    String?  // JSON array of image URLs
+  userId    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  // Relations
+  author    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments  Comment[]
+  likes     Like[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// Comment Model
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([userId])
+}
+
+// Like Model
+model Like {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+}
+
+// Company Model
+model Company {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  logo        String?  // URL to company logo
+  coverImage  String?  // URL to cover image
+  description String?
+  industry    String?
+  location    String?
+  website     String?
+  size        String?  // Company size: 1-10, 11-50, etc.
+  founded     String?  // Year founded
+  isVerified  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  jobs       Job[]
+  followers  CompanyFollow[]
+
+  @@index([name])
+}
+
+// Job Model
+model Job {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  location    String?
+  salaryMin   Int?
+  salaryMax   Int?
+  currency    String?  @default("USD")
+  jobType     String?  // Full-time, Part-time, Contract, Remote, etc.
+  experience  String?  // Entry, Mid, Senior, etc.
+  skills      String?  // JSON array of skills
+  status      String   @default("active") // active, closed, draft
+  companyId   String
+  createdBy   String   // User ID who created the job
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  creator     User            @relation(fields: [createdBy], references: [id])
+  applications JobApplication[]
+
+  @@index([companyId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// Job Application Model
+model JobApplication {
+  id          String   @id @default(cuid())
+  jobId       String
+  userId      String
+  status      String   @default("pending") // pending, reviewed, accepted, rejected
+  coverLetter String?
+  resumeUrl   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  applicant   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, userId])
+  @@index([jobId])
+  @@index([userId])
+  @@index([status])
+}
+
+// Connection Model - Established connections
+model Connection {
+  id         String   @id @default(cuid())
+  userId     String
+  connectedId String
+  createdAt  DateTime @default(now())
+
+  // Relations
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, connectedId])
+  @@index([userId])
+  @@index([connectedId])
+}
+
+// Connection Request Model - Pending requests
+model ConnectionRequest {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  status     String   @default("pending") // pending, accepted, rejected
+  message    String?  // Personal message with request
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  sender     User     @relation("SentRequests", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("ReceivedRequests", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([status])
+}
+
+// Message Model - Real-time chat
+model Message {
+  id         String   @id @default(cuid())
+  content    String
+  senderId   String
+  receiverId String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  // Relations
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([createdAt])
+}
+
+// Company Follow Model
+model CompanyFollow {
+  id        String   @id @default(cuid())
+  companyId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@index([companyId])
+  @@index([userId])
 }
